@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>SnapLab — 15-Filter Photo Booth</title>
+  <title>SnapLab — 16-Filter Photo Booth</title>
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
   <!-- Inter Font -->
@@ -104,7 +104,7 @@
           <h1 class="text-base sm:text-lg font-extrabold tracking-tight leading-none bg-gradient-to-r from-white to-zinc-400 bg-clip-text text-transparent">
             SnapLab
           </h1>
-          <p class="text-[11px] text-zinc-400 font-medium">15-Filter Photo Booth</p>
+          <p class="text-[11px] text-zinc-400 font-medium">16-Filter Photo Booth</p>
         </div>
       </div>
 
@@ -193,6 +193,19 @@
         <!-- Flash Overlay -->
         <div id="flashOverlay" class="pointer-events-none absolute inset-0 z-30 bg-white opacity-0"></div>
 
+        <!-- Blue Line Scanner Controls Overlay (visible only when Blue Scan is active) -->
+        <div id="blueScanControls" class="hidden absolute bottom-3 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 bg-zinc-950/80 backdrop-blur-md border border-sky-500/40 px-3 py-2 rounded-2xl shadow-lg shadow-sky-500/20">
+          <button id="btnRescan" class="px-3 py-1.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-zinc-950 text-xs font-bold flex items-center gap-1.5 transition">
+            <span>↻</span>
+            <span id="rescanLabel">Rescan</span>
+          </button>
+          <button id="btnScanDir" class="px-3 py-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-sky-300 border border-sky-500/30 text-xs font-semibold flex items-center gap-1 transition">
+            <span id="scanDirIcon">↓</span>
+            <span id="scanDirLabel">Top-Down</span>
+          </button>
+          <span id="scanStatusPill" class="hidden sm:inline-block text-[11px] font-semibold text-sky-300 px-1.5">Scanning...</span>
+        </div>
+
         <!-- Camera Permission / Fallback Banner (shown only if webcam fails initially) -->
         <div id="fallbackBanner" class="hidden absolute bottom-3 left-3 right-3 z-10 bg-zinc-900/90 backdrop-blur-md border border-zinc-700/80 rounded-2xl p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
           <div class="flex items-center gap-2 text-zinc-200">
@@ -209,7 +222,7 @@
       <div class="mt-4 bg-zinc-900/80 border border-zinc-800/90 rounded-3xl p-4 flex flex-col gap-4">
         <!-- Filter Strength Control -->
         <div class="flex items-center gap-3">
-          <span class="text-xs font-semibold text-zinc-400 uppercase tracking-wider w-20 shrink-0">Intensity</span>
+          <span id="intensityLabel" class="text-xs font-semibold text-zinc-400 uppercase tracking-wider w-20 shrink-0">Intensity</span>
           <input id="intensitySlider" type="range" min="0" max="100" value="70" class="flex-1" />
           <span id="intensityValue" class="text-xs font-bold text-pink-400 w-10 text-right">70%</span>
         </div>
@@ -257,7 +270,7 @@
     <section class="w-full max-w-4xl mx-auto">
       <div class="flex items-center justify-between mb-2.5 px-1">
         <h2 class="text-xs sm:text-sm font-bold uppercase tracking-wider text-zinc-400">
-          Choose a Filter <span class="text-pink-400 ml-1">(15 Effects + Normal)</span>
+          Choose a Filter <span class="text-pink-400 ml-1">(16 Effects + Normal)</span>
         </h2>
         <button id="btnRandomFilter" class="text-xs font-semibold text-pink-400 hover:text-pink-300 flex items-center gap-1 transition">
           <span>🎲</span> Surprise Me
@@ -349,700 +362,170 @@
       { id: 12, name: 'Cyber Glitch', emoji: '⚡', category: 'fx'   },
       { id: 13, name: 'Vintage',      emoji: '🎞️', category: 'color'},
       { id: 14, name: 'Comic Ink',    emoji: '🗯️', category: 'fx'   },
-      { id: 15, name: 'Neon Glow',    emoji: '🌈', category: 'fx'   }
+      { id: 15, name: 'Neon Glow',    emoji: '🌈', category: 'fx'   },
+      { id: 16, name: 'Blue Scan',    emoji: '🟦', category: 'fx'   }
     ];
-
-    // -------------------------------------------------------------------------
-    // 2. APPLICATION STATE
-    // -------------------------------------------------------------------------
-    const state = {
-      activeFilter: 1,         // Start on Fisheye so user sees the magic right away
-      intensity: 0.70,         // 0.0 to 1.0
-      mirror: true,            // Selfie mirror enabled by default
-      facingMode: 'user',      // 'user' or 'environment'
-      sourceType: 'demo',      // 'webcam' | 'upload' | 'demo'
-      captureMode: 'single',   // 'single' | 'strip'
-      timerSeconds: 3,         // 0, 3, or 5
-      soundEnabled: true,
-      isCapturing: false,
-      stream: null,
-      uploadedImage: null,
-      photos: [],              // Array of { id, dataUrl, filterName, isStrip, timestamp }
-      modalPhotoId: null
-    };
-
-    // DOM Elements
-    const canvas = document.getElementById('boothCanvas');
-    const video = document.getElementById('webcamVideo');
-    const filterGrid = document.getElementById('filterGrid');
-    const intensitySlider = document.getElementById('intensitySlider');
-    const intensityValue = document.getElementById('intensityValue');
-    const activeFilterEmoji = document.getElementById('activeFilterEmoji');
-    const activeFilterName = document.getElementById('activeFilterName');
-    const countdownOverlay = document.getElementById('countdownOverlay');
-    const countdownNumber = document.getElementById('countdownNumber');
-    const flashOverlay = document.getElementById('flashOverlay');
-    const stripProgressBadge = document.getElementById('stripProgressBadge');
-    const fallbackBanner = document.getElementById('fallbackBanner');
-    const camIndicator = document.getElementById('camIndicator');
-    const galleryGrid = document.getElementById('galleryGrid');
-    const emptyGallery = document.getElementById('emptyGallery');
-    const galleryCount = document.getElementById('galleryCount');
-    const btnClearGallery = document.getElementById('btnClearGallery');
-
-    // Offscreen canvas for Animated Demo Mode (used when webcam isn't active)
+// ... existing code ... -->
     const demoCanvas = document.createElement('canvas');
     demoCanvas.width = 800;
     demoCanvas.height = 600;
     const demoCtx = demoCanvas.getContext('2d');
 
-    // -------------------------------------------------------------------------
-    // 3. SYNTHESIZED SOUND EFFECTS (Web Audio API — zero external dependencies)
-    // -------------------------------------------------------------------------
-    let audioCtx = null;
-
-    function getAudioCtx() {
-      if (!audioCtx) {
-        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-        if (AudioContextClass) audioCtx = new AudioContextClass();
-      }
-      if (audioCtx && audioCtx.state === 'suspended') {
-        audioCtx.resume().catch(() => {});
-      }
-      return audioCtx;
-    }
-
-    function playBeep(freq = 660, duration = 0.09) {
-      if (!state.soundEnabled) return;
-      try {
-        const ctx = getAudioCtx();
-        if (!ctx) return;
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(freq, ctx.currentTime);
-        gain.gain.setValueAtTime(0.12, ctx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration);
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start();
-        osc.stop(ctx.currentTime + duration);
-      } catch (e) { /* Ignore audio errors */ }
-    }
-
-    function playShutterSound() {
-      if (!state.soundEnabled) return;
-      try {
-        const ctx = getAudioCtx();
-        if (!ctx) return;
-        // Short white-noise burst to mimic a mechanical camera shutter click
-        const bufferSize = ctx.sampleRate * 0.08;
-        const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
-        const data = buffer.getChannelData(0);
-        for (let i = 0; i < bufferSize; i++) {
-          data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufferSize * 0.25));
-        }
-        const noise = ctx.createBufferSource();
-        noise.buffer = buffer;
-        const filter = ctx.createBiquadFilter();
-        filter.type = 'bandpass';
-        filter.frequency.value = 1800;
-        const gain = ctx.createGain();
-        gain.gain.value = 0.35;
-        noise.connect(filter);
-        filter.connect(gain);
-        gain.connect(ctx.destination);
-        noise.start();
-      } catch (e) { /* Ignore audio errors */ }
-    }
-
-    // -------------------------------------------------------------------------
-    // 4. TOAST NOTIFICATIONS (Replaces alert/confirm)
-    // -------------------------------------------------------------------------
-    let toastTimeout = null;
-    function showToast(message, colorClass = 'bg-pink-500') {
-      const toast = document.getElementById('toast');
-      const toastMsg = document.getElementById('toastMsg');
-      const toastDot = document.getElementById('toastDot');
-      toastMsg.textContent = message;
-      toastDot.className = `w-2 h-2 rounded-full ${colorClass}`;
-      toast.classList.remove('opacity-0', 'translate-y-[-10px]');
-      toast.classList.add('opacity-100', 'translate-y-0');
-
-      clearTimeout(toastTimeout);
-      toastTimeout = setTimeout(() => {
-        toast.classList.add('opacity-0', 'translate-y-[-10px]');
-        toast.classList.remove('opacity-100', 'translate-y-0');
-      }, 2400);
-    }
-
-    // -------------------------------------------------------------------------
-    // 5. WEBGL SHADER SETUP (ALL 15 FILTERS ON GPU)
-    // -------------------------------------------------------------------------
-    const VERTEX_SHADER_SRC = `
-      attribute vec2 a_position;
-      attribute vec2 a_texCoord;
-      varying vec2 v_texCoord;
-      void main() {
-        gl_Position = vec4(a_position, 0.0, 1.0);
-        v_texCoord = a_texCoord;
-      }
-    `;
-
-    const FRAGMENT_SHADER_SRC = `
-      precision mediump float;
-
-      uniform sampler2D u_texture;
-      uniform int u_filter;
-      uniform float u_intensity;
-      uniform float u_time;
-      uniform float u_mirror;
-      uniform vec2 u_resolution;
-
-      varying vec2 v_texCoord;
-
-      // Utility: Luminance calculation
-      float luma(vec3 c) {
-        return dot(c, vec3(0.299, 0.587, 0.114));
-      }
-
-      // Utility: Pseudo-random hash for grain & glitch
-      float rand(vec2 co) {
-        return fract(sin(dot(co.xy, vec2(12.9898, 78.233))) * 43758.5453);
-      }
-
-      // Thermal heat-map color ramp
-      vec3 thermalPalette(float t) {
-        vec3 c0 = vec3(0.05, 0.02, 0.25); // Cold deep blue
-        vec3 c1 = vec3(0.55, 0.05, 0.65); // Purple
-        vec3 c2 = vec3(0.95, 0.15, 0.10); // Red
-        vec3 c3 = vec3(1.00, 0.72, 0.05); // Orange-Yellow
-        vec3 c4 = vec3(1.00, 1.00, 0.92); // White hot
-        if (t < 0.25) return mix(c0, c1, t / 0.25);
-        if (t < 0.50) return mix(c1, c2, (t - 0.25) / 0.25);
-        if (t < 0.75) return mix(c2, c3, (t - 0.50) / 0.25);
-        return mix(c3, c4, (t - 0.75) / 0.25);
-      }
-
-      void main() {
-        vec2 uv = v_texCoord;
-
-        // Apply selfie horizontal mirror if enabled
-        if (u_mirror > 0.5) {
-          uv.x = 1.0 - uv.x;
-        }
-
-        float aspect = u_resolution.x / max(u_resolution.y, 1.0);
-        vec2 center = vec2(0.5, 0.5);
-        vec2 p = uv - center;
-        p.x *= aspect;
-        float r = length(p);
-
-        vec2 sampleUV = uv;
-        vec3 color = vec3(0.0);
-        bool customColor = false;
-
-        // ---------------------------------------------------------------------
-        // FILTER 1: FISHEYE (Wide-angle barrel lens distortion)
-        // ---------------------------------------------------------------------
-        if (u_filter == 1) {
-          float maxR = length(vec2(0.5 * aspect, 0.5));
-          float normR = r / maxR;
-          float power = 1.0 + u_intensity * 1.65;
-          float newR = pow(normR, power) * maxR;
-          vec2 dir = r > 0.0001 ? p / r : vec2(0.0);
-          vec2 warped = dir * newR;
-          sampleUV = vec2(warped.x / aspect, warped.y) + center;
-          // Subtle lens vignette at corners
-          vec3 tex = texture2D(u_texture, clamp(sampleUV, 0.0, 1.0)).rgb;
-          float vig = smoothstep(1.05, 0.65, normR * (0.85 + 0.35 * u_intensity));
-          color = tex * mix(1.0, vig, 0.65);
-          customColor = true;
-        }
-
-        // ---------------------------------------------------------------------
-        // FILTER 2: STRETCH (Funhouse vertical & horizontal mirror stretch)
-        // ---------------------------------------------------------------------
-        else if (u_filter == 2) {
-          vec2 d = uv - center;
-          // Elongate vertically & flare horizontally around the middle
-          float stretchY = 1.0 - u_intensity * 0.48;
-          float bulgeX = 1.0 + u_intensity * 0.75 * cos(d.y * 3.14159);
-          sampleUV = vec2(d.x / bulgeX, d.y * stretchY) + center;
-        }
-
-        // ---------------------------------------------------------------------
-        // FILTER 3: BULGE (Localized center magnification)
-        // ---------------------------------------------------------------------
-        else if (u_filter == 3) {
-          float radius = 0.46;
-          if (r < radius) {
-            float normR = r / radius;
-            float newR = pow(normR, 1.0 + u_intensity * 1.35) * radius;
-            vec2 dir = r > 0.0001 ? p / r : vec2(0.0);
-            vec2 warped = dir * newR;
-            sampleUV = vec2(warped.x / aspect, warped.y) + center;
-          }
-        }
-
-        // ---------------------------------------------------------------------
-        // FILTER 4: PINCH (Localized center squeeze inward)
-        // ---------------------------------------------------------------------
-        else if (u_filter == 4) {
-          float radius = 0.48;
-          if (r < radius) {
-            float normR = r / radius;
-            float newR = pow(normR, 1.0 / (1.0 + u_intensity * 1.5)) * radius;
-            vec2 dir = r > 0.0001 ? p / r : vec2(0.0);
-            vec2 warped = dir * newR;
-            sampleUV = vec2(warped.x / aspect, warped.y) + center;
-          }
-        }
-
-        // ---------------------------------------------------------------------
-        // FILTER 5: SWIRL (Vortex twirl distortion)
-        // ---------------------------------------------------------------------
-        else if (u_filter == 5) {
-          float radius = 0.55;
-          if (r < radius) {
-            float percent = (radius - r) / radius;
-            float angle = percent * percent * u_intensity * 6.5;
-            float s = sin(angle);
-            float c = cos(angle);
-            vec2 rot = vec2(p.x * c - p.y * s, p.x * s + p.y * c);
-            sampleUV = vec2(rot.x / aspect, rot.y) + center;
-          }
-        }
-
-        // ---------------------------------------------------------------------
-        // FILTER 6: WAVE (Animated underwater ripple)
-        // ---------------------------------------------------------------------
-        else if (u_filter == 6) {
-          float amp = 0.045 * u_intensity;
-          sampleUV.x += sin(uv.y * 18.0 + u_time * 4.0) * amp;
-          sampleUV.y += cos(uv.x * 14.0 + u_time * 3.2) * (amp * 0.75);
-        }
-
-        // ---------------------------------------------------------------------
-        // FILTER 7: MIRROR (Symmetrical split)
-        // ---------------------------------------------------------------------
-        else if (u_filter == 7) {
-          sampleUV.x = uv.x > 0.5 ? (1.0 - uv.x) : uv.x;
-        }
-
-        // ---------------------------------------------------------------------
-        // FILTER 8: KALEIDOSCOPE (Radial geometric reflection)
-        // ---------------------------------------------------------------------
-        else if (u_filter == 8) {
-          float segments = 6.0 + floor(u_intensity * 6.0);
-          float angle = atan(p.y, p.x);
-          float segAngle = 6.2831853 / segments;
-          angle = mod(angle, segAngle);
-          angle = abs(angle - segAngle * 0.5);
-          vec2 k = vec2(cos(angle), sin(angle)) * r;
-          sampleUV = vec2(k.x / aspect, k.y) + center;
-          sampleUV = abs(fract(sampleUV * 0.5 + 0.5) * 2.0 - 1.0);
-        }
-
-        // ---------------------------------------------------------------------
-        // FILTER 9: POP ART 4X (2x2 Warhol Duotone Grid)
-        // ---------------------------------------------------------------------
-        else if (u_filter == 9) {
-          vec2 grid = floor(uv * 2.0);
-          vec2 cellUV = fract(uv * 2.0);
-          vec3 base = texture2D(u_texture, cellUV).rgb;
-          float lum = smoothstep(0.15, 0.85, luma(base));
-          vec3 darkC, lightC;
-          if (grid.x < 0.5 && grid.y < 0.5) {
-            darkC = vec3(0.15, 0.02, 0.35); lightC = vec3(1.0, 0.25, 0.65); // Pink/Purple
-          } else if (grid.x >= 0.5 && grid.y < 0.5) {
-            darkC = vec3(0.02, 0.25, 0.35); lightC = vec3(0.15, 0.95, 0.85); // Cyan/Teal
-          } else if (grid.x < 0.5 && grid.y >= 0.5) {
-            darkC = vec3(0.35, 0.08, 0.02); lightC = vec3(1.0, 0.85, 0.10); // Gold/Crimson
-          } else {
-            darkC = vec3(0.05, 0.25, 0.08); lightC = vec3(0.65, 1.0, 0.20); // Lime/Forest
-          }
-          color = mix(base, mix(darkC, lightC, lum), 0.55 + u_intensity * 0.45);
-          customColor = true;
-        }
-
-        // ---------------------------------------------------------------------
-        // FILTER 10: PIXELATE (Retro 8-bit Mosaic)
-        // ---------------------------------------------------------------------
-        else if (u_filter == 10) {
-          float cells = mix(140.0, 26.0, u_intensity);
-          vec2 gridSize = vec2(cells * aspect, cells);
-          sampleUV = (floor(uv * gridSize) + 0.5) / gridSize;
-        }
-
-        // ---------------------------------------------------------------------
-        // FILTER 11: THERMAL (Infrared Heat-Map)
-        // ---------------------------------------------------------------------
-        else if (u_filter == 11) {
-          vec3 base = texture2D(u_texture, uv).rgb;
-          float heat = clamp(luma(base) * (0.85 + u_intensity * 0.4), 0.0, 1.0);
-          color = mix(base, thermalPalette(heat), 0.4 + u_intensity * 0.6);
-          customColor = true;
-        }
-
-        // ---------------------------------------------------------------------
-        // FILTER 12: CYBER GLITCH (RGB Split + Scanline Jitter)
-        // ---------------------------------------------------------------------
-        else if (u_filter == 12) {
-          float slice = floor(uv.y * 22.0 + floor(u_time * 8.0));
-          float jitter = (rand(vec2(slice, floor(u_time * 12.0))) - 0.5) * 0.07 * u_intensity;
-          float trigger = step(0.75, rand(vec2(slice, floor(u_time * 6.0))));
-          vec2 gUV = vec2(uv.x + jitter * trigger, uv.y);
-          float shift = 0.018 * u_intensity;
-          float rCh = texture2D(u_texture, clamp(gUV + vec2(shift, 0.0), 0.0, 1.0)).r;
-          float gCh = texture2D(u_texture, clamp(gUV, 0.0, 1.0)).g;
-          float bCh = texture2D(u_texture, clamp(gUV - vec2(shift, 0.0), 0.0, 1.0)).b;
-          color = vec3(rCh, gCh, bCh);
-          // Subtle CRT scanlines
-          color *= 0.92 + 0.08 * sin(uv.y * u_resolution.y * 1.5);
-          customColor = true;
-        }
-
-        // ---------------------------------------------------------------------
-        // FILTER 13: VINTAGE (Warm Sepia + Film Grain + Vignette)
-        // ---------------------------------------------------------------------
-        else if (u_filter == 13) {
-          vec3 base = texture2D(u_texture, uv).rgb;
-          vec3 sepia = vec3(
-            dot(base, vec3(0.393, 0.769, 0.189)),
-            dot(base, vec3(0.349, 0.686, 0.168)),
-            dot(base, vec3(0.272, 0.534, 0.131))
-          );
-          color = mix(base, sepia, 0.35 + u_intensity * 0.65);
-          // Warm faded blacks
-          color = color * 0.92 + vec3(0.05, 0.03, 0.01);
-          // Film grain
-          float grain = (rand(uv + fract(u_time)) - 0.5) * 0.12 * u_intensity;
-          color += grain;
-          // Soft vignette
-          float vig = smoothstep(0.95, 0.35, r);
-          color *= mix(1.0, vig, 0.55 * u_intensity + 0.15);
-          customColor = true;
-        }
-
-        // ---------------------------------------------------------------------
-        // FILTER 14: COMIC INK (Sobel Edge Detection + Posterized Colors)
-        // ---------------------------------------------------------------------
-        else if (u_filter == 14) {
-          vec2 texel = (1.5 / u_resolution);
-          float tl = luma(texture2D(u_texture, uv + vec2(-texel.x,  texel.y)).rgb);
-          float t  = luma(texture2D(u_texture, uv + vec2( 0.0,      texel.y)).rgb);
-          float tr = luma(texture2D(u_texture, uv + vec2( texel.x,  texel.y)).rgb);
-          float l  = luma(texture2D(u_texture, uv + vec2(-texel.x,  0.0    )).rgb);
-          float ri = luma(texture2D(u_texture, uv + vec2( texel.x,  0.0    )).rgb);
-          float bl = luma(texture2D(u_texture, uv + vec2(-texel.x, -texel.y)).rgb);
-          float b  = luma(texture2D(u_texture, uv + vec2( 0.0,     -texel.y)).rgb);
-          float br = luma(texture2D(u_texture, uv + vec2( texel.x, -texel.y)).rgb);
-
-          float gx = -tl - 2.0 * l - bl + tr + 2.0 * ri + br;
-          float gy = -tl - 2.0 * t - tr + bl + 2.0 * b + br;
-          float edge = sqrt(gx * gx + gy * gy);
-
-          vec3 base = texture2D(u_texture, uv).rgb;
-          // Posterize into comic book color bands
-          float levels = mix(10.0, 4.0, u_intensity);
-          vec3 poster = floor(base * levels + 0.5) / levels;
-          float ink = 1.0 - smoothstep(0.18, 0.45, edge * (1.0 + u_intensity * 1.2));
-          color = poster * ink;
-          customColor = true;
-        }
-
-        // ---------------------------------------------------------------------
-        // FILTER 15: NEON GLOW (Cyberpunk Edge Highlight + Vivid Invert)
-        // ---------------------------------------------------------------------
-        else if (u_filter == 15) {
-          vec2 texel = (2.0 / u_resolution);
-          vec3 c  = texture2D(u_texture, uv).rgb;
-          vec3 cx = texture2D(u_texture, uv + vec2(texel.x, 0.0)).rgb;
-          vec3 cy = texture2D(u_texture, uv + vec2(0.0, texel.y)).rgb;
-          float edge = length(c - cx) + length(c - cy);
-          vec3 neonEdge = vec3(1.0, 0.15, 0.75) * edge * (2.5 + u_intensity * 4.0)
-                        + vec3(0.05, 0.95, 1.0) * pow(edge, 1.4) * (2.0 + u_intensity * 3.0);
-          vec3 darkBase = c * 0.22 * vec3(0.5, 0.3, 1.0);
-          color = clamp(darkBase + neonEdge, 0.0, 1.0);
-          customColor = true;
-        }
-
-        if (!customColor) {
-          color = texture2D(u_texture, clamp(sampleUV, 0.0, 1.0)).rgb;
-        }
-
-        gl_FragColor = vec4(color, 1.0);
-      }
-    `;
-
-    // WebGL Context & Locations
-    let gl = null;
-    let program = null;
-    let texture = null;
-    let uniforms = {};
-
-    function initWebGL() {
-      try {
-        gl = canvas.getContext('webgl', { preserveDrawingBuffer: true, antialias: true })
-          || canvas.getContext('experimental-webgl', { preserveDrawingBuffer: true });
-
-        if (!gl) {
-          showToast('WebGL not supported on this device.', 'bg-rose-500');
-          return false;
-        }
-
-        // Compile Shaders
-        const vs = compileShader(gl.VERTEX_SHADER, VERTEX_SHADER_SRC);
-        const fs = compileShader(gl.FRAGMENT_SHADER, FRAGMENT_SHADER_SRC);
-
-        program = gl.createProgram();
-        gl.attachShader(program, vs);
-        gl.attachShader(program, fs);
-        gl.linkProgram(program);
-
-        if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-          throw new Error(gl.getProgramInfoLog(program));
-        }
-        gl.useProgram(program);
-
-        // Fullscreen Quad Geometry (Positions + Texture UVs)
-        const posBuffer = gl.createBuffer();
-        gl.bindBuffer(gl.ARRAY_BUFFER, posBuffer);
-        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([
-          -1, -1,   1, -1,  -1,  1,
-          -1,  1,   1, -1,   1,  1
-        ]), gl.STATIC_DRAW);
-        const posLoc = gl.getAttribLocation(program, 'a_position');
-        gl.enableVertexAttribArray(posLoc);
-        gl.vertexAttribPointer(posLoc, 2, gl.FLOAT, false, 0, 0);
-
-        const texBuffer = gl.createBuffer();
-        gl.bindBuffer(gl.ARRAY_BUFFER, texBuffer);
-        // Flip Y for standard image/video coordinates
-        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([
-          0, 1,   1, 1,   0, 0,
-          0, 0,   1, 1,   1, 0
-        ]), gl.STATIC_DRAW);
-        const texLoc = gl.getAttribLocation(program, 'a_texCoord');
-        gl.enableVertexAttribArray(texLoc);
-        gl.vertexAttribPointer(texLoc, 2, gl.FLOAT, false, 0, 0);
-
-        // Create Texture
-        texture = gl.createTexture();
-        gl.bindTexture(gl.TEXTURE_2D, texture);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-
-        // Cache Uniform Locations
-        uniforms = {
-          u_texture:    gl.getUniformLocation(program, 'u_texture'),
-          u_filter:     gl.getUniformLocation(program, 'u_filter'),
-          u_intensity:  gl.getUniformLocation(program, 'u_intensity'),
-          u_time:       gl.getUniformLocation(program, 'u_time'),
-          u_mirror:     gl.getUniformLocation(program, 'u_mirror'),
-          u_resolution: gl.getUniformLocation(program, 'u_resolution')
-        };
-
-        return true;
-      } catch (err) {
-        console.error('WebGL Init Error:', err);
-        showToast('Graphics engine error — check browser settings.', 'bg-rose-500');
-        return false;
-      }
-    }
-
-    function compileShader(type, source) {
-      const shader = gl.createShader(type);
-      gl.shaderSource(shader, source);
-      gl.compileShader(shader);
-      if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
-        const info = gl.getShaderInfoLog(shader);
-        gl.deleteShader(shader);
-        throw new Error('Shader compile failed: ' + info);
-      }
-      return shader;
-    }
-
-    // -------------------------------------------------------------------------
-    // 6. ANIMATED DEMO SCENE (Fallback when no webcam is connected)
-    // -------------------------------------------------------------------------
-    function drawDemoScene(timeSec) {
-      const w = demoCanvas.width;
-      const h = demoCanvas.height;
-
-      // Colorful studio backdrop gradient
-      const bg = demoCtx.createLinearGradient(0, 0, w, h);
-      bg.addColorStop(0, '#1e1b4b');
-      bg.addColorStop(0.5, '#4c1d95');
-      bg.addColorStop(1, '#be185d');
-      demoCtx.fillStyle = bg;
-      demoCtx.fillRect(0, 0, w, h);
-
-      // Subtle perspective studio grid (great for showcasing Fisheye & Stretch!)
-      demoCtx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
-      demoCtx.lineWidth = 2;
-      const step = 48;
-      for (let x = 0; x <= w; x += step) {
-        demoCtx.beginPath();
-        demoCtx.moveTo(x, 0);
-        demoCtx.lineTo(x, h);
-        demoCtx.stroke();
-      }
-      for (let y = 0; y <= h; y += step) {
-        demoCtx.beginPath();
-        demoCtx.moveTo(0, y);
-        demoCtx.lineTo(w, y);
-        demoCtx.stroke();
-      }
-
-      // Floating bokeh circles
-      for (let i = 0; i < 6; i++) {
-        const bx = w * (0.15 + 0.14 * i) + Math.sin(timeSec * 1.2 + i) * 30;
-        const by = h * 0.25 + Math.cos(timeSec * 0.9 + i * 2) * 50;
-        demoCtx.fillStyle = i % 2 === 0 ? 'rgba(244, 114, 182, 0.28)' : 'rgba(56, 189, 248, 0.28)';
-        demoCtx.beginPath();
-        demoCtx.arc(bx, by, 32 + (i % 3) * 14, 0, Math.PI * 2);
-        demoCtx.fill();
-      }
-
-      // Center Friendly Character (Animated bobbing & blinking)
-      const cx = w / 2 + Math.sin(timeSec * 1.3) * 18;
-      const cy = h / 2 + Math.cos(timeSec * 2.0) * 10;
-
-      // Shoulders
-      demoCtx.fillStyle = '#38bdf8';
-      demoCtx.beginPath();
-      demoCtx.ellipse(cx, cy + 175, 130, 85, 0, Math.PI, Math.PI * 2);
-      demoCtx.fill();
-
-      // Head
-      demoCtx.fillStyle = '#fde68a';
-      demoCtx.beginPath();
-      demoCtx.arc(cx, cy, 98, 0, Math.PI * 2);
-      demoCtx.fill();
-      demoCtx.lineWidth = 5;
-      demoCtx.strokeStyle = '#f59e0b';
-      demoCtx.stroke();
-
-      // Sunglasses / Eyes
-      const blink = Math.sin(timeSec * 2.5) > 0.96;
-      demoCtx.fillStyle = '#18181b';
-      if (blink) {
-        demoCtx.fillRect(cx - 52, cy - 18, 32, 6);
-        demoCtx.fillRect(cx + 20, cy - 18, 32, 6);
-      } else {
-        demoCtx.beginPath();
-        demoCtx.arc(cx - 36, cy - 16, 14, 0, Math.PI * 2);
-        demoCtx.arc(cx + 36, cy - 16, 14, 0, Math.PI * 2);
-        demoCtx.fill();
-        // Eye highlights
-        demoCtx.fillStyle = '#ffffff';
-        demoCtx.beginPath();
-        demoCtx.arc(cx - 40, cy - 21, 5, 0, Math.PI * 2);
-        demoCtx.arc(cx + 32, cy - 21, 5, 0, Math.PI * 2);
-        demoCtx.fill();
-      }
-
-      // Rosy Cheeks
-      demoCtx.fillStyle = 'rgba(244, 63, 94, 0.35)';
-      demoCtx.beginPath();
-      demoCtx.arc(cx - 58, cy + 14, 16, 0, Math.PI * 2);
-      demoCtx.arc(cx + 58, cy + 14, 16, 0, Math.PI * 2);
-      demoCtx.fill();
-
-      // Big Smile
-      demoCtx.strokeStyle = '#18181b';
-      demoCtx.lineWidth = 7;
-      demoCtx.lineCap = 'round';
-      demoCtx.beginPath();
-      demoCtx.arc(cx, cy + 12, 42, 0.18 * Math.PI, 0.82 * Math.PI);
-      demoCtx.stroke();
-
-      // Studio Label
-      demoCtx.fillStyle = 'rgba(255,255,255,0.85)';
-      demoCtx.font = 'bold 20px Inter, sans-serif';
-      demoCtx.textAlign = 'center';
-      demoCtx.fillText('SNAPLAB DEMO STUDIO', w / 2, h - 26);
-    }
-
-    // -------------------------------------------------------------------------
-    // 7. INPUT SOURCES (Webcam, Upload, Demo)
-    // -------------------------------------------------------------------------
-    async function startWebcam() {
-      stopWebcam();
-      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        enableDemoMode(true);
-        return;
-      }
-
-      try {
-        const constraints = {
-          video: {
-            facingMode: state.facingMode,
-            width: { ideal: 1280 },
-            height: { ideal: 720 }
-          },
-          audio: false
-        };
-        const stream = await navigator.mediaDevices.getUserMedia(constraints);
-        state.stream = stream;
-        video.srcObject = stream;
-        await video.play();
-
-        state.sourceType = 'webcam';
-        fallbackBanner.classList.add('hidden');
-        camIndicator.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-pulse';
-        showToast('Live camera connected!', 'bg-emerald-400');
-      } catch (err) {
-        console.warn('Webcam unavailable:', err.message);
-        enableDemoMode(true);
-      }
-    }
-
-    function stopWebcam() {
-      if (state.stream) {
-        state.stream.getTracks().forEach(track => track.stop());
-        state.stream = null;
-      }
-    }
-
-    function enableDemoMode(showBanner = false) {
-      stopWebcam();
-      state.sourceType = 'demo';
-      camIndicator.className = 'w-2 h-2 rounded-full bg-zinc-500';
-      if (showBanner) {
-        fallbackBanner.classList.remove('hidden');
-      } else {
-        fallbackBanner.classList.add('hidden');
-        showToast('Switched to Demo Mode', 'bg-indigo-400');
-      }
-    }
-
-    function handleImageUpload(file) {
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = (e) => {
-        const img = new Image();
-        img.onload = () => {
-          stopWebcam();
-          state.uploadedImage = img;
-          state.sourceType = 'upload';
-          state.mirror = false;
-          fallbackBanner.classList.add('hidden');
-          camIndicator.className = 'w-2 h-2 rounded-full bg-amber-400';
-          showToast('Photo loaded! Try all 15 filters.', 'bg-amber-400');
-        };
-        img.src = e.target.result;
-      };
-      reader.readAsDataURL(file);
-    }
-
+    // Offscreen canvases & state for Blue Line Scanner (Time Warp Scan)
+    const scanCanvas = document.createElement('canvas');
+    scanCanvas.width = 960;
+    scanCanvas.height = 600;
+    const scanCtx = scanCanvas.getContext('2d');
+
+    const frozenCanvas = document.createElement('canvas');
+    frozenCanvas.width = 960;
+    frozenCanvas.height = 600;
+    const frozenCtx = frozenCanvas.getContext('2d');
+
+    const scanState = {
+      phase: 'idle',           // 'idle' | 'scanning' | 'frozen'
+      direction: 'vertical',   // 'vertical' (top-to-bottom) | 'horizontal' (left-to-right)
+      progress: 0,             // 0.0 to 1.0
+      lastTimestamp: 0
+    };
+
+    const blueScanControls = document.getElementById('blueScanControls');
+    const scanStatusPill = document.getElementById('scanStatusPill');
+    const rescanLabel = document.getElementById('rescanLabel');
+    const intensityLabel = document.getElementById('intensityLabel');
+// ... existing code ... -->
     // -------------------------------------------------------------------------
     // 8. RESPONSIVE CANVAS RESIZING & RENDER LOOP
     // -------------------------------------------------------------------------
+    function startBlueScan() {
+      scanState.phase = 'scanning';
+      scanState.progress = 0;
+      scanState.lastTimestamp = performance.now();
+      frozenCtx.clearRect(0, 0, frozenCanvas.width, frozenCanvas.height);
+      scanStatusPill.textContent = 'Scanning...';
+      rescanLabel.textContent = 'Restart';
+      playBeep(520, 0.08);
+    }
+
+    /**
+     * Draws the live video/image/demo source onto a 2D canvas with cover-fit
+     * and optional horizontal selfie mirroring.
+     */
+    function drawSourceTo2D(ctx, source, targetW, targetH, mirror) {
+      const srcW = source.videoWidth || source.naturalWidth || source.width || targetW;
+      const srcH = source.videoHeight || source.naturalHeight || source.height || targetH;
+
+      ctx.save();
+      if (mirror) {
+        ctx.translate(targetW, 0);
+        ctx.scale(-1, 1);
+      }
+      ctx.drawImage(source, 0, 0, srcW, srcH, 0, 0, targetW, targetH);
+      ctx.restore();
+    }
+
+    /**
+     * Updates the Blue Line Scanner (Time Warp Scan) composite canvas:
+     * 1. Draws live feed ahead of the blue line.
+     * 2. Freezes newly swept pixels onto frozenCanvas as the line advances.
+     * 3. Overlays frozen region behind the line + glowing blue laser bar.
+     */
+    function updateBlueScanFrame(source, nowMs) {
+      const w = scanCanvas.width;
+      const h = scanCanvas.height;
+
+      // 1. Draw current live frame to scanCanvas
+      drawSourceTo2D(scanCtx, source, w, h, state.mirror);
+
+      if (scanState.phase === 'scanning') {
+        const dt = Math.min(0.1, Math.max(0, (nowMs - scanState.lastTimestamp) / 1000));
+        scanState.lastTimestamp = nowMs;
+
+        // Intensity slider controls scan speed (from 8.5s slow to 2.2s fast)
+        const durationSec = 8.5 - state.intensity * 6.3;
+        const prevProgress = scanState.progress;
+        scanState.progress = Math.min(1, scanState.progress + dt / durationSec);
+
+        // 2. Freeze the newly swept strip into frozenCanvas (with 2px overlap to prevent seams)
+        if (scanState.direction === 'vertical') {
+          const y0 = Math.max(0, Math.floor(prevProgress * h) - 2);
+          const y1 = Math.min(h, Math.ceil(scanState.progress * h) + 2);
+          const stripH = Math.max(1, y1 - y0);
+          frozenCtx.drawImage(scanCanvas, 0, y0, w, stripH, 0, y0, w, stripH);
+        } else {
+          const x0 = Math.max(0, Math.floor(prevProgress * w) - 2);
+          const x1 = Math.min(w, Math.ceil(scanState.progress * w) + 2);
+          const stripW = Math.max(1, x1 - x0);
+          frozenCtx.drawImage(scanCanvas, x0, 0, stripW, h, x0, 0, stripW, h);
+        }
+
+        if (scanState.progress >= 1) {
+          scanState.phase = 'frozen';
+          scanStatusPill.textContent = 'Frozen! Snap it';
+          rescanLabel.textContent = 'Rescan';
+          playBeep(880, 0.12);
+        }
+      }
+
+      // 3. Composite the frozen area behind the line back onto scanCanvas
+      if (scanState.phase === 'scanning' || scanState.phase === 'frozen') {
+        if (scanState.direction === 'vertical') {
+          const frozenH = Math.ceil(scanState.progress * h);
+          if (frozenH > 0) {
+            scanCtx.drawImage(frozenCanvas, 0, 0, w, frozenH, 0, 0, w, frozenH);
+          }
+        } else {
+          const frozenW = Math.ceil(scanState.progress * w);
+          if (frozenW > 0) {
+            scanCtx.drawImage(frozenCanvas, 0, 0, frozenW, h, 0, 0, frozenW, h);
+          }
+        }
+      }
+
+      // 4. Draw the glowing Blue Scanner Line while actively scanning
+      if (scanState.phase === 'scanning') {
+        scanCtx.save();
+        scanCtx.shadowColor = '#00d2ff';
+        scanCtx.shadowBlur = 18;
+        scanCtx.lineCap = 'butt';
+
+        if (scanState.direction === 'vertical') {
+          const y = scanState.progress * h;
+          scanCtx.strokeStyle = '#38bdf8';
+          scanCtx.lineWidth = 6;
+          scanCtx.beginPath();
+          scanCtx.moveTo(0, y);
+          scanCtx.lineTo(w, y);
+          scanCtx.stroke();
+
+          scanCtx.shadowBlur = 6;
+          scanCtx.strokeStyle = '#e0f2fe';
+          scanCtx.lineWidth = 2.5;
+          scanCtx.beginPath();
+          scanCtx.moveTo(0, y);
+          scanCtx.lineTo(w, y);
+          scanCtx.stroke();
+        } else {
+          const x = scanState.progress * w;
+          scanCtx.strokeStyle = '#38bdf8';
+          scanCtx.lineWidth = 6;
+          scanCtx.beginPath();
+          scanCtx.moveTo(x, 0);
+          scanCtx.lineTo(x, h);
+          scanCtx.stroke();
+
+          scanCtx.shadowBlur = 6;
+          scanCtx.strokeStyle = '#e0f2fe';
+          scanCtx.lineWidth = 2.5;
+          scanCtx.beginPath();
+          scanCtx.moveTo(x, 0);
+          scanCtx.lineTo(x, h);
+          scanCtx.stroke();
+        }
+        scanCtx.restore();
+      }
+    }
+
     function resizeCanvas() {
       const container = document.getElementById('stageContainer');
       if (!container) return;
@@ -1077,14 +560,26 @@
         }
 
         if (source) {
+          let textureSource = source;
+          let activeShaderFilter = state.activeFilter;
+          let activeMirror = state.mirror ? 1.0 : 0.0;
+
+          // Blue Line Scanner composites on an offscreen 2D canvas, then renders cleanly via WebGL
+          if (state.activeFilter === 16) {
+            updateBlueScanFrame(source, nowMs);
+            textureSource = scanCanvas;
+            activeShaderFilter = 0;
+            activeMirror = 0.0; // Mirroring is already applied in drawSourceTo2D
+          }
+
           gl.bindTexture(gl.TEXTURE_2D, texture);
-          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, textureSource);
 
           gl.uniform1i(uniforms.u_texture, 0);
-          gl.uniform1i(uniforms.u_filter, state.activeFilter);
+          gl.uniform1i(uniforms.u_filter, activeShaderFilter);
           gl.uniform1f(uniforms.u_intensity, state.intensity);
           gl.uniform1f(uniforms.u_time, timeSec);
-          gl.uniform1f(uniforms.u_mirror, state.mirror ? 1.0 : 0.0);
+          gl.uniform1f(uniforms.u_mirror, activeMirror);
           gl.uniform2f(uniforms.u_resolution, canvas.width, canvas.height);
 
           gl.drawArrays(gl.TRIANGLES, 0, 6);
@@ -1093,253 +588,49 @@
 
       requestAnimationFrame(renderFrame);
     }
-
-    // -------------------------------------------------------------------------
-    // 9. PHOTO CAPTURE (SINGLE SHOT & 3-SHOT CLASSIC STRIP)
-    // -------------------------------------------------------------------------
-    function triggerFlash() {
-      flashOverlay.classList.remove('flash-active');
-      void flashOverlay.offsetWidth; // Force reflow to restart animation
-      flashOverlay.classList.add('flash-active');
-    }
-
-    function runCountdown(seconds) {
-      return new Promise((resolve) => {
-        if (seconds <= 0) {
-          resolve();
-          return;
-        }
-        countdownOverlay.classList.remove('hidden');
-        let remaining = seconds;
-
-        function tick() {
-          countdownNumber.textContent = remaining;
-          countdownNumber.classList.remove('countdown-pop');
-          void countdownNumber.offsetWidth;
-          countdownNumber.classList.add('countdown-pop');
-          playBeep(remaining === 1 ? 880 : 580, 0.1);
-
-          if (remaining <= 1) {
-            setTimeout(() => {
-              countdownOverlay.classList.add('hidden');
-              resolve();
-            }, 850);
-          } else {
-            remaining--;
-            setTimeout(tick, 900);
-          }
-        }
-        tick();
-      });
-    }
-
-    function grabCurrentFrameDataUrl() {
-      // Ensure latest frame is drawn before reading
-      return canvas.toDataURL('image/png');
-    }
-
-    async function composePhotoStrip(frames, filterName) {
-      const imgs = await Promise.all(frames.map(src => new Promise(res => {
-        const im = new Image();
-        im.onload = () => res(im);
-        im.src = src;
-      })));
-
-      const frameW = 640;
-      const frameH = Math.round(frameW * (canvas.height / canvas.width));
-      const pad = 28;
-      const footerH = 72;
-
-      const stripCanvas = document.createElement('canvas');
-      stripCanvas.width = frameW + pad * 2;
-      stripCanvas.height = pad + (frameH + pad) * imgs.length + footerH;
-      const ctx = stripCanvas.getContext('2d');
-
-      // Classic matte white photo booth paper background
-      ctx.fillStyle = '#fafafa';
-      ctx.fillRect(0, 0, stripCanvas.width, stripCanvas.height);
-
-      // Draw each frame with subtle border
-      imgs.forEach((im, idx) => {
-        const y = pad + idx * (frameH + pad);
-        ctx.drawImage(im, pad, y, frameW, frameH);
-        ctx.strokeStyle = 'rgba(0,0,0,0.08)';
-        ctx.lineWidth = 2;
-        ctx.strokeRect(pad, y, frameW, frameH);
-      });
-
-      // Photo strip branding footer
-      ctx.fillStyle = '#18181b';
-      ctx.font = '800 26px Inter, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText('SNAPLAB BOOTH', stripCanvas.width / 2, stripCanvas.height - 40);
-
-      ctx.fillStyle = '#71717a';
-      ctx.font = '500 15px Inter, sans-serif';
-      const dateStr = new Date().toLocaleDateString();
-      ctx.fillText(`${filterName.toUpperCase()}  •  ${dateStr}`, stripCanvas.width / 2, stripCanvas.height - 16);
-
-      return stripCanvas.toDataURL('image/png');
-    }
-
-    async function handleCapture() {
-      if (state.isCapturing) return;
-      state.isCapturing = true;
-
-      const filterObj = FILTERS.find(f => f.id === state.activeFilter) || FILTERS[0];
-
-      try {
-        if (state.captureMode === 'single') {
-          await runCountdown(state.timerSeconds);
-          playShutterSound();
-          triggerFlash();
-          const dataUrl = grabCurrentFrameDataUrl();
-          addPhotoToGallery(dataUrl, filterObj.name, false);
-          showToast(`Captured with ${filterObj.name}!`, 'bg-pink-500');
-        } else {
-          // 3-Shot Classic Photo Strip
-          const frames = [];
-          stripProgressBadge.classList.remove('hidden');
-
-          for (let i = 1; i <= 3; i++) {
-            stripProgressBadge.textContent = `Shot ${i} / 3`;
-            const delay = i === 1 ? state.timerSeconds : Math.max(2, Math.min(state.timerSeconds, 3));
-            await runCountdown(delay);
-            playShutterSound();
-            triggerFlash();
-            frames.push(grabCurrentFrameDataUrl());
-            await new Promise(r => setTimeout(r, 350));
-          }
-
-          stripProgressBadge.classList.add('hidden');
-          const stripUrl = await composePhotoStrip(frames, filterObj.name);
-          addPhotoToGallery(stripUrl, `${filterObj.name} Strip`, true);
-          showToast('3-Shot Photo Strip saved!', 'bg-indigo-500');
-        }
-      } catch (err) {
-        console.error('Capture error:', err);
-        showToast('Could not capture photo.', 'bg-rose-500');
-      } finally {
-        state.isCapturing = false;
-        stripProgressBadge.classList.add('hidden');
-      }
-    }
-
-    // -------------------------------------------------------------------------
-    // 10. GALLERY & MODAL UI
-    // -------------------------------------------------------------------------
-    function addPhotoToGallery(dataUrl, filterName, isStrip) {
-      const photo = {
-        id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
-        dataUrl,
-        filterName,
-        isStrip,
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-      };
-      state.photos.unshift(photo);
-      renderGallery();
-    }
-
-    function deletePhoto(id) {
-      state.photos = state.photos.filter(p => p.id !== id);
-      if (state.modalPhotoId === id) closeModal();
-      renderGallery();
-      showToast('Photo removed', 'bg-zinc-400');
-    }
-
-    function renderGallery() {
-      galleryCount.textContent = state.photos.length;
-
-      if (state.photos.length === 0) {
-        emptyGallery.classList.remove('hidden');
-        btnClearGallery.classList.add('hidden');
-        galleryGrid.innerHTML = '';
-        return;
-      }
-
-      emptyGallery.classList.add('hidden');
-      btnClearGallery.classList.remove('hidden');
-
-      galleryGrid.innerHTML = state.photos.map(photo => `
-        <div class="group relative bg-zinc-900 border border-zinc-800 rounded-2xl overflow-hidden shadow-lg hover:border-pink-500/60 transition">
-          <button onclick="openModal('${photo.id}')" class="w-full block text-left">
-            <div class="aspect-[4/3] bg-zinc-950 overflow-hidden flex items-center justify-center">
-              <img src="${photo.dataUrl}" alt="${photo.filterName}" class="w-full h-full object-cover group-hover:scale-105 transition duration-300" />
-            </div>
-            <div class="p-2.5 flex items-center justify-between">
-              <span class="text-xs font-semibold text-zinc-200 truncate">${photo.filterName}</span>
-              <span class="text-[10px] text-zinc-500 shrink-0">${photo.timestamp}</span>
-            </div>
-          </button>
-          <a href="${photo.dataUrl}" download="snaplab-${photo.filterName.toLowerCase().replace(/\s+/g, '-')}.png"
-             title="Download"
-             class="absolute top-2 right-2 p-1.5 rounded-xl bg-black/65 hover:bg-pink-600 text-white backdrop-blur-md opacity-90 sm:opacity-0 sm:group-hover:opacity-100 transition">
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-            </svg>
-          </a>
-        </div>
-      `).join('');
-    }
-
-    window.openModal = function(id) {
-      const photo = state.photos.find(p => p.id === id);
-      if (!photo) return;
-      state.modalPhotoId = id;
-      document.getElementById('modalTitle').textContent = `${photo.filterName} • ${photo.timestamp}`;
-      document.getElementById('modalImage').src = photo.dataUrl;
-      const dl = document.getElementById('btnModalDownload');
-      dl.href = photo.dataUrl;
-      dl.download = `snaplab-${photo.filterName.toLowerCase().replace(/\s+/g, '-')}.png`;
-      document.getElementById('previewModal').classList.remove('hidden');
-    };
-
-    function closeModal() {
-      document.getElementById('previewModal').classList.add('hidden');
-      state.modalPhotoId = null;
-    }
-
-    // -------------------------------------------------------------------------
-    // 11. FILTER BUTTONS UI
-    // -------------------------------------------------------------------------
+// ... existing code ... -->
     function selectFilter(filterId) {
       state.activeFilter = filterId;
       const f = FILTERS.find(item => item.id === filterId) || FILTERS[0];
       activeFilterEmoji.textContent = f.emoji;
       activeFilterName.textContent = f.name;
+
+      // Toggle Blue Scan HUD & slider label
+      if (filterId === 16) {
+        blueScanControls.classList.remove('hidden');
+        intensityLabel.textContent = 'Speed';
+        startBlueScan();
+      } else {
+        blueScanControls.classList.add('hidden');
+        intensityLabel.textContent = 'Intensity';
+        scanState.phase = 'idle';
+      }
+
       renderFilterButtons();
     }
-
-    function renderFilterButtons() {
-      filterGrid.innerHTML = FILTERS.map(f => {
-        const isActive = f.id === state.activeFilter;
-        return `
-          <button
-            onclick="window.selectFilterById(${f.id})"
-            class="flex flex-col items-center justify-center gap-1 py-2.5 px-1.5 rounded-2xl border text-center transition-all duration-150 ${
-              isActive
-                ? 'bg-gradient-to-b from-pink-500/25 to-indigo-500/20 border-pink-500 text-white shadow-md shadow-pink-500/20 scale-[1.03]'
-                : 'bg-zinc-900/80 border-zinc-800/90 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100'
-            }"
-          >
-            <span class="text-xl leading-none">${f.emoji}</span>
-            <span class="text-[11px] font-semibold leading-tight truncate w-full">${f.name}</span>
-          </button>
-        `;
-      }).join('');
-    }
-
-    window.selectFilterById = selectFilter;
-
-    // -------------------------------------------------------------------------
-    // 12. EVENT LISTENERS & BOOTSTRAP
-    // -------------------------------------------------------------------------
-    function bindEvents() {
+// ... existing code ... -->
       // Filter Intensity Slider
       intensitySlider.addEventListener('input', (e) => {
         const val = Number(e.target.value);
         state.intensity = val / 100;
         intensityValue.textContent = `${val}%`;
+      });
+
+      // Blue Line Scanner: Rescan & Direction Toggle
+      document.getElementById('btnRescan').addEventListener('click', () => {
+        if (state.activeFilter === 16) {
+          startBlueScan();
+        }
+      });
+
+      document.getElementById('btnScanDir').addEventListener('click', () => {
+        scanState.direction = scanState.direction === 'vertical' ? 'horizontal' : 'vertical';
+        const isVert = scanState.direction === 'vertical';
+        document.getElementById('scanDirIcon').textContent = isVert ? '↓' : '→';
+        document.getElementById('scanDirLabel').textContent = isVert ? 'Top-Down' : 'Left-Right';
+        if (state.activeFilter === 16) {
+          startBlueScan();
+        }
       });
 
       // Random Filter ("Surprise Me")
